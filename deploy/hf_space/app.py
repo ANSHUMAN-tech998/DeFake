@@ -6,11 +6,12 @@ from pathlib import Path
 import tempfile
 import os
 import traceback
-import numpy as np
 import cv2
 
 from inference_v2 import predict_video, predict_image, get_pipeline
-from sklearn.metrics import balanced_accuracy_score, precision_score
+
+# Base directory for resolving data paths
+BASE_DIR = Path(__file__).resolve().parent
 
 
 # ──────────────────────────────────────────────────────────
@@ -87,24 +88,10 @@ st.markdown("""
         font-family: 'JetBrains Mono'; font-size: 0.8rem; color: #FFC107;
     }
     
-    .banner-box {
-        background: rgba(59, 130, 246, 0.1); border: 1px solid var(--primary);
-        border-radius: 8px; padding: 0.75rem; margin: 0.5rem 0;
-        font-family: 'JetBrains Mono'; font-size: 0.75rem; color: var(--primary);
-        text-align: center;
-    }
-
     .notice-box {
         background: rgba(255, 193, 7, 0.1); border: 1px solid #FFC107;
         border-radius: 8px; padding: 0.75rem; margin: 0.5rem 0;
         font-family: 'JetBrains Mono'; font-size: 0.75rem; color: #FFC107;
-        text-align: center;
-    }
-
-    .info-box {
-        background: rgba(59, 130, 246, 0.1); border: 1px solid var(--primary);
-        border-radius: 8px; padding: 0.75rem; margin: 0.5rem 0;
-        font-family: 'JetBrains Mono'; font-size: 0.75rem; color: var(--primary);
         text-align: center;
     }
 
@@ -151,71 +138,9 @@ def load_v2_pipeline():
 
 
 # ──────────────────────────────────────────────────────────
-# THRESHOLD TABLE COMPUTATION (cached)
+# TEST LOG
 # ──────────────────────────────────────────────────────────
-@st.cache_data
-def compute_threshold_table():
-    """Compute video-level validation metrics across thresholds using cached features."""
-    try:
-        # Load validation cache
-        cache_path = Path("data_v2/cache/features_val.npz")
-        if not cache_path.exists():
-            return None, "Validation cache not found at data_v2/cache/features_val.npz"
-        
-        data = np.load(cache_path)
-        features = data["features"]
-        labels = data["labels"]
-        video_ids = data["video_ids"]
-        
-        # Get pipeline for scaler and head
-        pipe = get_pipeline()
-        
-        # Scale and predict frame probabilities
-        X = pipe.scaler.transform(features)
-        frame_probs = pipe.head.predict_proba(X)[:, 1]
-        
-        # Video-level aggregation
-        df = pd.DataFrame({"prob": frame_probs, "label": labels, "video_id": video_ids})
-        video_df = df.groupby("video_id").agg(
-            prob=("prob", "mean"), label=("label", "first")
-        ).reset_index()
-        
-        # Compute metrics for each threshold
-        
-        thresholds = np.arange(0.30, 1.0, 0.05)
-        rows = []
-        for thresh in thresholds:
-            y_pred = (video_df["prob"] >= thresh).astype(int)
-            y_true = video_df["label"].astype(int)
-            
-            tp = ((y_pred == 1) & (y_true == 1)).sum()
-            fp = ((y_pred == 1) & (y_true == 0)).sum()
-            fn = ((y_pred == 0) & (y_true == 1)).sum()
-            tn = ((y_pred == 0) & (y_true == 0)).sum()
-            
-            tpr = tp / (tp + fn) if (tp + fn) > 0 else 0.0
-            fpr = fp / (fp + tn) if (fp + tn) > 0 else 0.0
-            bal_acc = balanced_accuracy_score(y_true, y_pred)
-            prec = precision_score(y_true, y_pred, zero_division=0)
-            
-            rows.append({
-                "threshold": round(float(thresh), 2),
-                "true_positive_rate": round(float(tpr), 4),
-                "false_positive_rate": round(float(fpr), 4),
-                "balanced_accuracy": round(float(bal_acc), 4),
-                "precision": round(float(prec), 4),
-            })
-        
-        table_df = pd.DataFrame(rows)
-        return table_df, None
-    except Exception as e:
-        return None, f"Error computing threshold table: {e}"
-
-
-# ──────────────────────────────────────────────────────────
-# TEST LOG (disabled on HF Space - uses temp file)
-# ──────────────────────────────────────────────────────────
-TEST_LOG_PATH = Path(tempfile.gettempdir()) / "webcam_test_log.csv"
+TEST_LOG_PATH = BASE_DIR / "webcam_test_log.csv"
 
 def load_test_log() -> pd.DataFrame:
     if TEST_LOG_PATH.exists():
@@ -272,6 +197,13 @@ def get_verdict_text(label: str) -> str:
         return "✅ AUTHENTIC MEDIA"
     return "❓ INCONCLUSIVE"
 
+def get_bg_class(label: str) -> str:
+    if label == "FAKE":
+        return "fake-bg"
+    elif label == "REAL":
+        return "real-bg"
+    return "inconclusive-bg"
+
 
 # ──────────────────────────────────────────────────────────
 # LOAD PIPELINE
@@ -304,30 +236,6 @@ with st.sidebar:
     
     if abs(selected_threshold - default_threshold) > 0.001:
         st.markdown('<div class="notice-box">⚠️ Not the validated threshold; for exploration only</div>', unsafe_allow_html=True)
-    
-    st.divider()
-    
-    st.markdown("### 📊 Threshold Table (Validation Set)")
-    with st.spinner("Computing threshold table..."):
-        table_df, table_error = compute_threshold_table()
-    
-    if table_error:
-        st.error(table_error)
-    elif table_df is not None:
-        st.dataframe(
-            table_df,
-            width="stretch",
-            hide_index=True,
-            column_config={
-                "threshold": st.column_config.NumberColumn("Threshold", format="%.2f"),
-                "true_positive_rate": st.column_config.NumberColumn("TPR (FAKE caught)", format="%.3f"),
-                "false_positive_rate": st.column_config.NumberColumn("FPR (REAL→FAKE)", format="%.3f"),
-                "balanced_accuracy": st.column_config.NumberColumn("Balanced Acc", format="%.3f"),
-                "precision": st.column_config.NumberColumn("Precision", format="%.3f"),
-            }
-        )
-        st.caption("Computed on validation split (data_v2/cache/features_val.npz). 64 videos: 52 FAKE, 12 REAL.")
-        st.caption("⚠️ Tune on one part of your log, evaluate on the rest — never both on the same clips.")
 
 
 # ──────────────────────────────────────────────────────────
@@ -340,25 +248,10 @@ st.markdown("""
 </div>
 """, unsafe_allow_html=True)
 
-# Research prototype banner
-st.markdown("""
-<div class="banner-box">
-⚠️ Research prototype: frozen EfficientNet-B0 head, trained on 400 DFDC videos; not validated on webcam footage.
-</div>
-""", unsafe_allow_html=True)
-
-# Upload info notice
-st.markdown("""
-<div class="info-box">
-📁 Uploads are processed in memory and not stored. Max file size: 50 MB. Videos capped at 30 seconds.
-</div>
-""", unsafe_allow_html=True)
-
-
 # ──────────────────────────────────────────────────────────
 # TABS
 # ──────────────────────────────────────────────────────────
-tab_analyze, tab_log = st.tabs(["🔍 Analyze", "📜 Test Log (Session Only)"])
+tab_analyze, tab_log = st.tabs(["🔍 Analyze", "📜 Test Log"])
 
 
 # ──────────────────────────────────────────────────────────
@@ -371,18 +264,37 @@ with tab_analyze:
         "Upload video or image",
         type=['mp4', 'avi', 'mov', 'mkv', 'jpg', 'jpeg', 'png', 'bmp'],
         label_visibility="collapsed",
-        help="Max 50 MB. Videos longer than 30s will be truncated.",
     )
     
     if uploaded_file:
         file_ext = Path(uploaded_file.name).suffix.lower()
         is_video = file_ext in ['.mp4', '.avi', '.mov', '.mkv']
         
-        # Check file size
+        # File size check (50 MB)
         file_size_mb = len(uploaded_file.getbuffer()) / (1024 * 1024)
         if file_size_mb > 50:
             st.error(f"File too large: {file_size_mb:.1f} MB (max 50 MB)")
             st.stop()
+        
+        # Video duration check (30 seconds)
+        if is_video:
+            with tempfile.NamedTemporaryFile(delete=False, suffix=file_ext) as tmp_check:
+                tmp_check.write(uploaded_file.getbuffer())
+                tmp_check_path = tmp_check.name
+            try:
+                cap = cv2.VideoCapture(tmp_check_path)
+                if cap.isOpened():
+                    fps = cap.get(cv2.CAP_PROP_FPS)
+                    frame_count = cap.get(cv2.CAP_PROP_FRAME_COUNT)
+                    if fps > 0:
+                        duration = frame_count / fps
+                        if duration > 30:
+                            st.error(f"Video too long: {duration:.1f} seconds (max 30 seconds)")
+                            st.stop()
+                cap.release()
+            finally:
+                if os.path.exists(tmp_check_path):
+                    os.unlink(tmp_check_path)
         
         # Preview
         preview_col, info_col = st.columns([1, 1])
@@ -567,10 +479,9 @@ with tab_analyze:
                     st.markdown('</div>', unsafe_allow_html=True)
                 
                 # ──────────────────────────────────────────────────
-                # TEST LOG ENTRY (session only on HF Space)
+                # TEST LOG ENTRY
                 # ──────────────────────────────────────────────────
-                st.write("### 📝 Save to Test Log (Session Only)")
-                st.caption("On HF Space, logs are stored in a temporary file and cleared when the Space restarts.")
+                st.write("### 📝 Save to Test Log")
                 col_log1, col_log2 = st.columns(2)
                 with col_log1:
                     true_label = st.selectbox(
@@ -600,7 +511,7 @@ with tab_analyze:
                         "source": source
                     }
                     save_test_log_entry(entry)
-                    st.success("Saved to test log (session only)!")
+                    st.success("Saved to test log!")
                 
             except Exception as e:
                 # Log full traceback to terminal
@@ -615,12 +526,10 @@ with tab_analyze:
 
 
 # ──────────────────────────────────────────────────────────
-# TEST LOG TAB (Session Only)
+# TEST LOG TAB
 # ──────────────────────────────────────────────────────────
 with tab_log:
     st.markdown('<div class="tab-content">', unsafe_allow_html=True)
-    
-    st.info("📝 **Session-only log**: Entries are stored in a temporary file and will be lost when the Space restarts or goes to sleep.")
     
     log_df = load_test_log()
     metrics = compute_log_metrics(log_df)
@@ -646,7 +555,7 @@ with tab_log:
             data=csv_data,
             file_name="webcam_test_log.csv",
             mime="text/csv",
-            width="stretch"
+            use_container_width=True
         )
         
         st.divider()

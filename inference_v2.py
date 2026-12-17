@@ -21,13 +21,18 @@ from preprocess_visual_v2 import extract_face_crop, extract_faces_from_video
 warnings.filterwarnings("ignore")
 
 # ============================================================
-# CONFIG
+# BASE DIRECTORY & CONFIG
 # ============================================================
-from config import V2_HEAD_DIR, DEVICE
+BASE_DIR = Path(__file__).resolve().parent
 
-# Default paths
-DEFAULT_HEAD_DIR = Path(V2_HEAD_DIR) if V2_HEAD_DIR else Path("outputs_logreg")
-DEFAULT_DEVICE = DEVICE if DEVICE != "auto" else ("cuda" if torch.cuda.is_available() else "cpu")
+# Import config values
+import config
+V2_HEAD_DIR = config.V2_HEAD_DIR
+DEVICE = config.DEVICE
+HEAD_MODEL_PATH = config.HEAD_MODEL_PATH
+SCALER_PATH = config.SCALER_PATH
+THRESHOLD_PATH = config.THRESHOLD_PATH
+HEAD_CONFIG_PATH = config.HEAD_CONFIG_PATH
 
 
 # ============================================================
@@ -56,22 +61,27 @@ class V2Pipeline:
         if self._initialized:
             return
 
-        self.head_dir = Path(head_dir) if head_dir else DEFAULT_HEAD_DIR
-        self.device = torch.device(device) if device else DEFAULT_DEVICE
+        self.head_dir = Path(head_dir) if head_dir else Path(V2_HEAD_DIR)
+        self.device = torch.device(device) if device else (torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu"))
 
         print(f"[V2Pipeline] Loading from {self.head_dir} on {self.device}")
 
         # Load config
         config_path = self.head_dir / "config.json"
         if not config_path.exists():
-            raise FileNotFoundError(f"config.json not found in {self.head_dir}")
+            # Fallback to absolute path from config module
+            config_path = HEAD_CONFIG_PATH
+        if not config_path.exists():
+            raise FileNotFoundError(f"config.json not found in {self.head_dir} or {HEAD_CONFIG_PATH}")
         with open(config_path) as f:
             self.config = json.load(f)
 
         # Load threshold
         threshold_path = self.head_dir / "threshold.json"
         if not threshold_path.exists():
-            raise FileNotFoundError(f"threshold.json not found in {self.head_dir}")
+            threshold_path = THRESHOLD_PATH
+        if not threshold_path.exists():
+            raise FileNotFoundError(f"threshold.json not found in {self.head_dir} or {THRESHOLD_PATH}")
         with open(threshold_path) as f:
             thresh_data = json.load(f)
         self.threshold = float(thresh_data["threshold"])
@@ -79,8 +89,12 @@ class V2Pipeline:
         # Load scaler and head
         scaler_path = self.head_dir / "scaler.pkl"
         head_path = self.head_dir / "head_model.pkl"
+        if not scaler_path.exists():
+            scaler_path = SCALER_PATH
+        if not head_path.exists():
+            head_path = HEAD_MODEL_PATH
         if not scaler_path.exists() or not head_path.exists():
-            raise FileNotFoundError(f"scaler.pkl or head_model.pkl not found in {self.head_dir}")
+            raise FileNotFoundError(f"scaler.pkl or head_model.pkl not found in {self.head_dir} or config paths")
         self.scaler = joblib.load(scaler_path)
         self.head = joblib.load(head_path)
 

@@ -3,8 +3,11 @@ import mediapipe as mp
 from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 import numpy as np
+from pathlib import Path
 
-FULL_RANGE_MODEL = "blaze_face_full_range.tflite"
+# Base directory of this file
+BASE_DIR = Path(__file__).resolve().parent
+FULL_RANGE_MODEL = str(BASE_DIR / "blaze_face_full_range.tflite")
 
 # Full-range model at confidence 0.3 - best balance of detection rate vs false positives
 base_options = python.BaseOptions(model_asset_path=FULL_RANGE_MODEL)
@@ -14,6 +17,7 @@ options = vision.FaceDetectorOptions(
     running_mode=vision.RunningMode.IMAGE
 )
 mp_face = vision.FaceDetector.create_from_options(options)
+
 
 def extract_face_crop(frame, margin=0.25, target_size=(224, 224)):
     """
@@ -58,6 +62,7 @@ def extract_face_crop(frame, margin=0.25, target_size=(224, 224)):
     face_rgb = cv2.cvtColor(face, cv2.COLOR_BGR2RGB)
     face_resized = cv2.resize(face_rgb, target_size, interpolation=cv2.INTER_LINEAR)
     return face_resized
+
 
 def extract_faces_from_video(video_path, n_frames=32, target_crops=16):
     """
