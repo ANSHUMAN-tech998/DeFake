@@ -1,0 +1,5 @@
+{
+  "threshold": 0.9,
+  "metric": "balanced_accuracy",
+  "val_score": 0.8461538461538461
+}

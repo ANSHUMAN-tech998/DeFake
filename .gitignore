@@ -1,0 +1,65 @@
+# --- Virtual Environments ---
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# --- Datasets & Large Data ---
+datasets/
+data_v2/
+processed_data/
+data_manifests/*.csv
+!data_manifests/*.md
+
+# --- Model Weights & Checkpoints ---
+*.pth
+*.pt
+*.ckpt
+checkpoints/
+*.npz
+
+# --- HF Space / Demo outputs ---
+*.task
+webcam_test_log.csv
+threshold_table.csv
+
+# --- Personal / Local Files ---
+.env
+.env.local
+*.log
+.DS_Store
+Thumbs.db
+
+# --- IDE ---
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# --- Legacy (moved to legacy/) ---
+legacy/
+
+# --- Large media files ---
+*.mp4
+*.avi
+*.mov
+*.mkv
+*.flv
+*.wmv
+*.m4a
+*.wav
+*.flac
+*.mp3
+
+# --- PDFs ---
+*.pdf
+
+# --- Keep small files needed for demo ---
+!outputs_logreg/head_model.pkl
+!outputs_logreg/scaler.pkl
+!outputs_logreg/threshold.json
+!outputs_logreg/config.json
+!blaze_face_full_range.tflite
+!blaze_face_short_range.tflite
