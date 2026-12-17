@@ -14,8 +14,6 @@ Scope: This model works best on short, DFDC-style face videos. It is not reliabl
 | Streamlit | (https://defakev2.streamlit.app/)|
 | Local | `python -m streamlit run app.py` |
 
-![Demo screenshot](docs/demo.gif) *(placeholder)*
-
 ---
 
 ## What It Does
