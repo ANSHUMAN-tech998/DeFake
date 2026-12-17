@@ -4,14 +4,14 @@
 Test accuracy: **77.36%** | Balanced accuracy: **82.36%** | ROC-AUC: **94.59%** (on DFDC, 400 videos)
 
 > ⚠️ **Research prototype** — trained on 400 DFDC videos only; not validated on webcam/YouTube footage. See [Limitations](#limitations).
-
+Scope: This model works best on short, DFDC-style face videos. It is not reliable on real webcam footage: real webcam clips can be scored as fake, because the model was trained on only 400 DFDC videos (77 real) and has not seen that kind of footage.
 ---
 
 ## Demo
 
 | Platform | Link |
 |----------|------|
-| Hugging Face Space | [🤗 Live Demo](https://huggingface.co/spaces/your-username/deepfake-detector-v2) *(placeholder)* |
+| Streamlit | (https://defakev2.streamlit.app/)|
 | Local | `python -m streamlit run app.py` |
 
 ![Demo screenshot](docs/demo.gif) *(placeholder)*
@@ -93,6 +93,8 @@ Verdict: FAKE / REAL / INCONCLUSIVE (±0.05 margin, min 4 frames)
 |-------|-----------|--------|-----|---------|
 | REAL | 0.4762 | 0.9091 | 0.6250 | 11 |
 | FAKE | 0.9688 | 0.7381 | 0.8378 | 42 |
+
+These numbers are on DFDC test videos only (53 videos, 11 real) and do not describe performance on webcam or other real-world footage.
 
 **Confusion Matrix (test):**
 ```
